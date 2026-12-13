@@ -1,141 +1,202 @@
-# SvelteKit 3
+# SvelteKit 3 Reference (`@sveltejs/kit@3.5.2`)
 
-Canonical `@sveltejs/kit@3.*` reference (default). Legacy Kit 2 & 2->3 upgrades: `references/legacy-migration.md`; CLI/testing/libraries: `references/tooling.md`; Svelte 5 runes/templates/async: `references/svelte.md`.
+Default full-stack guidance for SvelteKit 3 (`vite@^8.0.12`, `svelte@^5.57.1`,
+Node `22.17+`, TypeScript `^6.0.0` or `7.1+`/`tsrs` sync on `3.5.0+`). For
+`@sveltejs/kit@2.*` repos or upgrade chores, read `references/legacy-migration.md`.
 
-## Requirements & Security Floors
+## 1. Configuration, Subpath Imports & Project Structure
 
-- **Peers:** Node `22.17+`, Svelte `^5.57.1` (floor `5.59.2+`), Vite `^8.0.12` (CRITICAL RCE floor **`8.3.7+`**), `@sveltejs/vite-plugin-svelte` `7+`, optional `@opentelemetry/api ^1.0.0` (`tracing`).
-- **TS 7 caveat:** Kit 3 peers `typescript: "^6.0.0"` though `typescript@latest` is `7.x`; `3.4.0+` rejects TS 7 without TS 6 cleanly (keep TS 6; dual-install `--tsgo`: `references/tooling.md`).
-- **Kit `3.4.1+` floor:** Fixes stack-trace file-read DoS (`GHSA-ggm8-cv6q-2c35`), `src/params.js` server-only leak (`CVE-2026-128118`, `3.1.1+`), multi-param ReDoS (`route_params_slow` warning; multi-param optional/rest routes drop in Kit 4), `Vary: Accept` cache poisoning, `+server` CSRF gaps, and remote-form DoS.
+- **Single config in `vite.config.ts`:** `svelte.config.js` is **unsupported** in
+  SvelteKit 3. Pass all Kit, compiler, and `vite-plugin-svelte` options directly
+  at top-level of `sveltekit({ ... })` from `@sveltejs/kit/vite` inside
+  `vite.config.ts` (Vite 8 uses Rolldown/Oxc: `build.rolldownOptions` and `oxc`,
+  never `rollupOptions` or `esbuild`). Removed Kit 2 options: `vitePlugin`
+  (options move to top-level `sveltekit({ ... })`), `prerender.origin` (use
+  `paths.origin`), `experimental.tracing` (top-level `tracing`), `files.lib`,
+  `preloadStrategy`, `experimental.handleRenderingErrors`, and `experimental.instrumentation`.
 
-| Adapter | Floor / Major | Notes |
-|---|---|---|
-| `adapter-auto` | `9.0.0+` | Auto-targets **Cloudflare Workers** (not Pages) |
-| `adapter-cloudflare` | `8.0.2+` / `9.0.1+` | `9.x` **Workers-only** (Pages & `fallback` removed -> Wrangler `assets.not_found_handling`; rejects `paths.assets`; `wrangler ^4.162.0`) |
-| `adapter-node` | `6.0.6+` | Fixes HIGH crash (`GHSA-h6r2-rmf2-rm62`); `ORIGIN=https://my.site node build` fallback when `paths.origin` unset (`6.0.2+`), `node --env-file=.env build`, `@polka/compression` (not `compression` — breaks streaming) |
-| `static`/`vercel`/`netlify` | `4.0.1+`/`7.0.2+`/`7.1.0+` | Static & Vercel fix `CVE-2026-128121`; Netlify adds `nodeVersion` |
+      import { sveltekit } from '@sveltejs/kit/vite';
+      import adapter from '@sveltejs/adapter-auto';
+      import { defineConfig } from 'vite';
 
-## Default Architecture & Server Safety
+      export default defineConfig({
+        plugins: [
+          sveltekit({
+            adapter: adapter(),
+            csrf: { trustedOrigins: [] }
+          })
+        ]
+      });
 
-Default to `load` (reads), form actions (form mutations), `+server` (HTTP APIs/webhooks), `$app/state` (not `$app/stores`), and `./$types`. Remote functions are experimental opt-in only (see below).
+- **Node subpath imports (`#lib`) over `$lib`:** Configure
+  `"imports": { "#lib": "./src/lib/index.js", "#lib/*": "./src/lib/*" }` in
+  `package.json` and import `#lib/...` everywhere (JS/TS, `.svelte` markup, and
+  `<style>` blocks on Vite `8.4+`). Never introduce `$lib` in SvelteKit 3 code.
+  - **Mandatory file extensions:** Because `#lib/*` is a real Node subpath
+    import, extension-less imports fail (`Cannot find module`) - always include
+    explicit extensions (`.js` preferred for Node/ESM portability, e.g.
+    `#lib/data/homepage.js`, `#lib/counter.svelte.js`; `.ts` also resolves under
+    `$app/tsconfig`'s `allowImportingTsExtensions`; components end in `.svelte`).
+- **TypeScript config (`$app/tsconfig`):** Root `tsconfig.json` extends
+  `"$app/tsconfig"` (replaces `.svelte-kit/tsconfig.json`) and **must explicitly
+  set `include`/`exclude`** (`"include": ["src", "test", "*"]`,
+  `"exclude": ["src/service-worker"]`) because `$app/tsconfig` omits them. Put
+  service workers in a **separate** `src/service-worker/tsconfig.json` extending
+  `"$app/tsconfig/service-worker"`. `@sveltejs/kit@3.5.0+` supports TS `7.1+`
+  and `tsrs` during `svelte-kit sync` typegen and `tsconfig.json` validation.
+- **Typed route params (`src/params.ts`):** Must export named **`params`** via
+  `defineParams` from `@sveltejs/kit/params` (replaces `src/params/*.ts`;
+  security floor `3.1.2+` for `CVE-2026-128118` server-code leak):
 
-- **No shared mutable server state:** Never keep per-user/request mutable state in top-level server modules (cross-request leaks). Use `event.locals`, cookies, DB/sessions, or `getRequestEvent()`; `createContext()` for subtree client state.
-- **Pure `load`:** No writes/side effects in `load`; mutate via actions or `+server`.
+      import { defineParams } from '@sveltejs/kit/params';
+      export const params = defineParams({
+        hex: (value: string) => (/^[0-9a-f]{6}$/.test(value) ? value : undefined)
+      });
 
-## Configuration (`vite.config.ts`)
+  Matchers accept `(param: string) => T | undefined` or any Standard Schema; `defineParams` normalizes every entry into a `StandardSchemaV1` object (not a directly callable function - unit-test via `params.<name>['~standard'].validate(val)`).
+- **Explicit environment variables (`src/env.ts`):** Must export named
+  **`variables`** via `defineEnvVars` from `@sveltejs/kit/env` (`schema` accepts
+  a validator function or any Standard Schema):
 
-All Kit + Svelte config lives in `sveltekit({...})` in `vite.config.*`; `svelte.config.js` is unsupported (ignored; never split).
+      import { defineEnvVars } from '@sveltejs/kit/env';
+      export const variables = defineEnvVars({
+        DATABASE_URL: { schema: (v) => { if (!v) throw new Error('Missing'); return v; } },
+        APP_NAME: { public: true, static: true }
+      });
 
-- `paths.origin`: preferred deployment origin (`adapter-node@6.0.2+` falls back to `ORIGIN` if unset).
-- `csrf.trustedOrigins`: full-origin (`protocol + host`) allowlist for cross-origin forms (prod only; ignored by remote functions).
-- `tracing`: top-level OpenTelemetry spans (`sveltekit.endpoint` for `+server`, `3.1.0+`); `output.linkHeaderPreload` controls preload `Link` headers.
-- `router.resolution: 'server'` conflicts with `router.type: 'hash'` and `output.bundleStrategy: 'inline' | 'single'`.
-- `csp.directives`: `'require-trusted-types-for': ['script']` needs `'svelte-trusted-html'` in `'trusted-types'` (+ `'sveltekit-trusted-url'` if `serviceWorker.register`) unless all pages set `csr: false`; `3.1.0+` adds `report-sha256`/`384`/`512`.
-- Universal `config` overrides server-only `config`; `adapter.emulate` deprecated (`3.2.1+`); `vite.customPreview: true` (`3.4.0+`) disables Kit's Node preview; Vite DevTools dock (`3.3.0+`).
-- `tsconfig.json` extends `$app/tsconfig`; project owns `include`; if `compilerOptions.types` is set, include `$app/types`.
+  - Private by default -> import from **`$app/env/private`** (server-only);
+    `public: true` -> import from **`$app/env/public`** (or `%sveltekit.env.APP_NAME%`
+    in `app.html`, no `PUBLIC_` prefix required); `static: true` inlines at build time.
+  - Import runtime flags (`browser`, `dev`, `building`, `version`) from **`$app/env`**.
+  - Legacy `$env/static/*`, `$env/dynamic/*`, and `$app/environment` are
+    deprecated shims (removed in Kit 4) - never use them in new Kit 3 code.
 
-## Project Layout (`#lib`, `src/params.ts`, Server-Only)
+## 2. Routing, `load`, Form Actions & `+server` Endpoints
 
-- **`#lib` subpath imports:** `$lib` and `kit.files.lib` are gone. `package.json`: `"imports": { "#lib": "./src/lib/index.js", "#lib/*": "./src/lib/*" }` (drop `"#lib"` if no barrel).
-- **`.js` extension trap:** Import `.ts` as `.js` (`'#lib/db.js'`; `.svelte` stays `.svelte`). Under `moduleResolution: "bundler"`, extensionless `#lib/db` fails `svelte-check`.
-- **Server-only code:** Any `server/` segment outside `src/routes` is server-only. **`#lib/server`** (`src/lib/server`) is the Kit 3 home; never import it or `$app/env/private` from client/shared code.
-- **Param matchers (`src/params.ts`):** `defineParams` (`@sveltejs/kit/params`): `export const params = defineParams({ integer: v.pipe(v.string(), v.toNumber()), fruit: (p: string) => (p === 'apple' ? p : undefined) });`. Infers parsed types; callable schemas aren't function matchers.
+- **Server vs Universal `load`:**
+  - `+page.server.ts` / `+layout.server.ts` run strictly on the server (DB,
+    `$app/env/private`, cookies, auth checks). Always type with `./$types`
+    (`PageServerLoad`, `Actions`, `RequestHandler`) and read route data in
+    `+page.svelte` via `let { data, form }: PageProps = $props()`.
+  - `+page.ts` / `+layout.ts` run on SSR and client; always use the `event.fetch`
+    argument (inherits cookies on SSR, resolves relative URLs, deduplicates
+    serialized responses).
+  - **Invariants:** `load` must be **pure and idempotent** (no DB mutations or
+    session writes). Avoid `await parent()` waterfalls unless child queries
+    strictly depend on parent output. Returning unawaited nested promises from
+    top-level server `load` keys streams data progressively to the client.
+  - **Reactivity trap:** Destructuring `const { item } = data` at top-level
+    `<script>` freezes `item` across client navigations - read `data.item` in
+    markup or bind via `const item = $derived(data.item)`.
+- **Form Actions (`+page.server.ts`) & progressive enhancement:**
+  - Prefer named actions (`?/create`, `?/delete`) + `<form method="POST" use:enhance>`
+    (`$app/forms`) for mutations requiring progressive enhancement.
+  - Return `fail(400, { ... })` for validation errors (never leak passwords/tokens
+    back into `form` payloads). Note that `redirect(303, url)` and `error(status, message)`
+    **throw** internally - never wrap them in `try/catch` without rethrowing
+    (`isRedirect(e)` / `isHttpError(e)` from `@sveltejs/kit`).
+- **`+server.ts` API endpoints:** Use `json(data, init)` or standard `Response`
+  for webhooks, external APIs, streaming SSE/binary downloads, and non-HTML
+  clients. In SvelteKit 3, `204` responses strictly return **no body**.
+- **Server-only boundary & `$app/server`:** Place secrets/DB clients inside
+  `src/lib/server/**` or `*.server.ts` (`#lib/server/...` throws at build time if
+  imported into client code). Use `getRequestEvent()` (`$app/server`) to read the
+  active `RequestEvent` inside server helpers without prop-drilling `locals`/`cookies`,
+  and use `read(assetUrl)` (`$app/server`, fixed dev `Content-Type` in `3.5.1+`)
+  instead of `node:fs` for bundled static/route assets across portable runtimes.
 
-## Environment Variables (`src/env.ts`)
+## 3. App State, Navigation, Paths, Hooks & Security
 
-Declare in `src/env.ts` via `defineEnvVars` (`@sveltejs/kit/env`); import from `$app/env/private` or `$app/env/public`; use `$app/env` (`browser`, `building`, `dev`, `version`), not `$app/environment`.
+- **App state (`$app/state`):** `$app/stores` is **removed** in SvelteKit 3.
+  Import `page`, `navigating`, and `updated` directly from `$app/state` (backed by
+  fine-grained Svelte 5 reactivity: `page.url`, `page.params`, `page.data`,
+  `page.status`, `page.shallow`; `page.url` is readonly and `updated.current`
+  updates automatically).
+- **Paths & links (`$app/paths`):** `base`, `assets`, and `resolveRoute` are
+  **removed**. Build route hrefs with `resolve('/blog/[slug]', { slug })` (leading
+  `/` is for route IDs only; pathnames omit it, e.g. `resolve('blog/hello')`),
+  static asset URLs with `asset('logo.svg')` (no leading `/`), and route matching
+  with `match(url)` from `$app/paths`.
+- **Navigation & shallow routing (`$app/navigation`):**
+  - Use `refreshAll()` instead of deprecated `invalidateAll()` (preserves
+    `page.state`), or target specific keys/URLs with `invalidate(...)`.
+  - Shallow routing folds into `goto(url, { state, replace: true, reset: false, shallow: true, persistState: true })`
+    (`replaceState` renamed to `replace`; `keepFocus`/`noScroll` folded into
+    `reset: false`; `persistState` preserves `page.state` across reloads;
+    inspect `page.state` from `$app/state` for modal/drawer routes). Note: `goto`
+    rejects if the target URL does not resolve to a Kit route; use standard
+    `window.location.href` for external navigations.
+  - Export `export const snapshot: Snapshot<T> = { capture, restore }` in
+    `+page.svelte` to preserve transient form/scroll UI state across history pops.
+- **Service workers (`$app/service-worker` & `$app/manifest`):** `$service-worker`
+  is **removed**. Import `immutable`, `assets`, and `prerendered` (all `{ path }[]`
+  objects) from `$app/manifest` - map `immutable.map((a) => a.path)` directly for
+  `cache.add`, `assets.map((a) => asset(a.path))`, and `prerendered.map((p) => resolve(p.path))`
+  (do **not** pass `immutable`/`assets` to `resolve()`, which only accepts typed
+  routes/pathnames). Import `version` from `$app/env`, `asset`/`resolve` from
+  `$app/paths`, and typed `self` (`ServiceWorkerGlobalScope`) from
+  `$app/service-worker` (inside `src/service-worker/index.ts` with
+  `src/service-worker/tsconfig.json`).
+- **Hooks, `transport`, errors & CSRF/CSP:**
+  - `error(status, 'message', extra?)` requires a `string` 2nd argument (pass
+    extra `App.Error` properties as the 3rd arg - passing an object as the 2nd
+    arg is removed in Kit 3); **all** errors route through `handleError` in
+    `src/hooks.server.ts` / `src/hooks.client.ts` with sourcemaps applied.
+    Kit 3 removes top-level `status`/`message` from `handleError` input -
+    discriminate on `input.kind` (`'app' | 'framework' | 'validation' | 'unknown'`)
+    and read `input.error`. Never
+    expose raw stack traces or DB errors to clients (`3.4.1+` patches `GHSA-ggm8-cv6q-2c35`).
+  - In shared `src/hooks.ts`, export named **`transport`** (`import type { Transport, Reroute } from '@sveltejs/kit/hooks'; export const transport: Transport = { Custom: { encode: (v) => v instanceof Custom && [v.x], decode: ([x]) => new Custom(x) } }` - `encode` must return `false` for non-instances) for custom classes across SSR `load` and remote functions, plus pure/idempotent `export const reroute: Reroute`; use `init()` in server/client hooks for one-time async startup.
+  - Configure CSRF via `csrf: { trustedOrigins: [...] }` in `sveltekit(...)`
+    (replaces legacy `csrf.checkOrigin`). Use `csp` config (`mode: 'auto'`,
+    supports `report-sha256`/`384`/`512` on `3.1+`) and `sequence(...)` (plus
+    all hook types `Handle`, `HandleServerError`, etc.) from `@sveltejs/kit/hooks`
+    to compose auth and headers. For OpenTelemetry, enable `tracing: { server: true }`
+    (hooks read `event.tracing`) and place ESM setup in standalone
+    `src/instrumentation.server.ts` (auto-loaded before app code - never compose
+    in `sequence(...)` or import `src/env` / `$app/env/*` inside it).
 
-```ts
-export const variables = defineEnvVars({
-	POSTGRES_URL: {}, PUBLIC_KEY: { public: true, schema: v.string() },
-	BUILD_FLAG: { public: true, static: true, schema: v.pipe(v.optional(v.string(), ''), v.transform((s) => s === 'true')) },
-	SECRET: { schema: building ? v.optional(v.string()) : v.string() },
-	TOKEN: { schema: (x) => { if (!x || x.length < 32) throw new Error('invalid TOKEN'); return x; } }
-});
-```
+## 4. Opt-in Remote Functions (`experimental.remoteFunctions`)
 
-Raw env vars are `string | undefined` (coerce booleans/numbers; function validators must `throw`). `static: true` inlines at build (`env_invalid` if missing); non-static checks at startup (`building` for runtime secrets). Never import `$env/*`.
+- **Gate & file convention:** Strictly opt-in via `experimental: { remoteFunctions: true }`
+  inside `sveltekit({ ... })` in `vite.config.ts` (pair with
+  `compilerOptions: { experimental: { async: true } }` when awaiting directly in
+  components). Any file with a `remote` segment (`data.remote.ts`, `remote.ts`)
+  outside `server/` directories becomes an RPC boundary - **having `*.remote.ts`
+  files without the flag throws a build error**. Require `@sveltejs/kit@3.4.1+`
+  (`CVE-2026-128120` remote-form array DoS fix & `query.live` nested refresh fix;
+  `3.5.0+` fixes Firefox `window.fetch` warning when awaiting remote functions in `load`).
+- **Four helpers (`from '$app/server'`):**
+  - `query(schema?, fn)` (plus `query.batch` for N+1 batching - callback receives
+    an arg array and returns a lookup `(input, index) => output` - and `query.live`
+    using `async function*` for streaming): typed dynamic reads returning rich
+    `devalue` types (`Date`, `Map`, `Set`). Cannot run on fully `prerender = true`
+    pages; read via `await q()` (in `<svelte:boundary>`) or `q.loading`/`q.error`/`q.current`.
+    Note: `query.live` has `.connected`/`.reconnect()` (no `.refresh()`; exclude
+    `no-store` responses from service-worker caching).
+  - `prerender(schema?, fn, { inputs?, dynamic? })`: build-time cached reads
+    that live on CDN static assets, usable even inside otherwise dynamic routes
+    (`inputs: () => [...]` enumerates prerendered args; `dynamic: true` allows
+    runtime fallback for unlisted args).
+  - `command(schema?, fn)`: imperative typed server mutations invoked from event
+    handlers (refresh active queries via `.refresh()` or single-flight `.updates(...)`).
+  - `form(schema?, async (data, issue) => { ... })`: progressive-enhancement form
+    mutations (prefix sensitive fields like `_password` with `_` to prevent
+    repopulation on validation failure; call `invalid('Form error', issue.name('Field error'))`
+    from `@sveltejs/kit` - throws internally like `redirect()`; call
+    `await myQuery().refresh()` for server-driven updates). Spread `<form {...myForm}>`
+    directly (already includes `method`, `action`, and progressive enhancement -
+    **never** mix `$app/forms` `use:enhance`); for custom submit/optimistic UI
+    use `<form {...myForm.enhance(async (form) => { if (await form.submit().updates(myQuery())) form.element.reset(); })}>`
+    (callback takes single `form` with no `.data` - read values via
+    `form.fields.<name>.value()`, reset via `form.element.reset()`, optimistic
+    via `myQuery().withOverride(...)`). Bind inputs via `<input {...myForm.fields.name.as('text')} />`
+    (`<textarea>` uses `.as('text')`; single boolean checkbox uses `.as('checkbox')`,
+    while `radio`/array `checkbox` take `.as('radio'|'checkbox', val, checked)`),
+    `myForm.fields.name.issues()`, `myForm.fields.allIssues()`, `myForm.pending`,
+    `myForm.result`, and `myForm.for(id)` in loops.
+- **Mandatory auth & validation:** Remote functions compile to public HTTP
+  endpoints! Always validate inputs with a Standard Schema (first argument) and
+  enforce authentication/authorization inside every handler via `getRequestEvent()`.
 
-## Types, `load`, Auth Races, Streaming & SSR `fetch`
-
-- **`PageProps` & `form`:** `let { data, form, params }: PageProps = $props();` (`./$types`) and `page` (`$app/state`). `form` is `ActionData | null` (`null` on GET); pass `form={form ?? undefined}` to optional child props.
-- **Server vs universal `load`:** `.server.ts` for secrets/cookies/server modules; `+page.ts`/`+layout.ts` when client-safe. Async `load` return checks `App.PageData` (`3.2.1+`).
-- **Reruns & queries:** Reruns update `data` in place (use `{#key}` or reset state). Track `url.searchParams.get('k')` (not `url.search`/`url.href`) to avoid spurious reruns; value-count changes also rerun.
-- **Streaming:** Attach `.catch(() => {})` to raw promises from server `load` so early rejections don't crash Node. Never stream auth/validation.
-- **Layout auth & `await parent()`:** Layout `load` skips some client navs and runs concurrently with child `load`s — enforce auth in `hooks.server.ts` or `+page.server.ts`, never only layout `load`. Start independent fetches *before* `await parent()`.
-- **SSR `fetch` & `handleFetch`:** Cookies auto-forward for same-origin and deeper subdomains only (not sibling `app.`->`api.` or parent domains). In `handleFetch`, check a hardcoded first-party allowlist and forward only the needed cookie via `event.cookies.get(...)`; never forward raw `Cookie` headers to request-derived/third-party URLs.
-
-## Form Actions, `+server`, `read()`, `getRequestEvent()`
-
-- **Actions:** `fail(status, data)` sets HTTP status; `form.error` is `App.Error | undefined`. Cross-origin POSTs without `Content-Type` are rejected.
-- **`use:enhance`:** POST forms targeting `+page.server` actions only (not GET/`+server`). Cross-page actions navigate on success *and* failure; cannot navigate cross-origin unless redirected.
-- **`event.locals` staleness:** After setting/deleting auth cookies in an action, update `event.locals` too (`handle` does not rerun before post-action `load`).
-- **Cookies:** `httpOnly: true`, `secure: true` (HTTPS), `sameSite: 'lax'`, `path: '/'`. `cookies.parse(...)` parses raw headers; cookie v2 defaults apply (ASCII names, default `path: '/'`).
-- **Custom fetch submit:** Without `use:enhance`, parse with `deserialize(await res.text())` (`$app/forms`), never `res.json()` (`devalue`).
-- **Default action trap:** Plain `POST` to page path (no query string); `?/` 404s, `?/default` 500s (`default` reserved).
-- **`+server`:** Raw HTTP handlers (supports `QUERY`) with no auto auth or blanket API CSRF; validate/authorize explicitly. Use `Response.json(...)`/`new Response(...)` (`json()`/`text()` deprecated).
-- **`read(asset)` & `getRequestEvent()` (`$app/server`):** `read(asset)` returns a `Response` for bundled assets. `getRequestEvent()` reads active event in hooks, `+server`, and server helpers (for remote-function limits, see Remote Functions below).
-
-## Navigation, Reloading & Snapshots
-
-- **Shallow routing:** `goto('/photos/42', { shallow: true, state: { showModal: true }, persistState: true, replace: false, reset: false })`. Preserves scroll/focus (`reset: true` resets); reload persistence needs `persistState: true`; `goto` rejects external URLs (`window.location.href`).
-- **State & links:** Type `page.state` on `App.PageState`; clone readonly `page.url` (`new URL(page.url.href)`); guard `navigation.delta` (`popstate` only); disable links via `data-sveltekit-*="false"` (not `"off"`); `data:` URLs are external; re-navigating to current URL reruns loads/queries.
-- **Reloading:** `refreshAll()` reruns active loads/queries/remote functions without resetting `page.state` (`{ includeLoadFunctions: false }` skips loads); `invalidate('app:key')`; `preloadCode('/blog/[slug]')` takes Route ID (no `paths.base`); handle `{ type: 'error', status, error }` from `preloadData(...)`.
-- **Snapshots:** Call `snapshot({ id?, capture, restore, reset? })` (`$app/navigation`) in init (multiple per component; replaces `export const snapshot`).
-
-## Errors, Redirects & Rendering Boundaries
-
-- `error(status, 'msg', details?)`: 2nd arg must be string; `details` requires extending `App.Error` in `app.d.ts` (else `never`). `App.Error` has `status: number`; `handleError` may return `{ status, message }`.
-- `redirect(status, url, { external: true })`: external redirects throw unless `{ external: true }` or origin is in `csrf.trustedOrigins`.
-- `invalid(...issues)` throws `ValidationError`. `ValidationError`, `isValidationError`, `RequestEvent`, `Cookies` import from `@sveltejs/kit`.
-- All errors pass through `handleError`; internal stack traces (e.g. 404) are hidden. Routes have unconditional server rendering boundaries: nearest `+error.svelte` renders with `ErrorProps`, failed `<svelte:boundary>` resets on client nav.
-
-## Prerendering, Service Workers & Runtime
-
-- **Prerender:** Never use relative hash links (`href="#section"`) in shared layouts (crawler resolves against subpages like `/projects/01#section` and fails); use `href="/#section"`. Use `prerender.handleInvalidUrl` (not `handleHttpError`) for invalid URLs. Precompression covers `.md`/`.mdx`.
-- **Service workers (`src/service-worker/index.ts`):** Import `self` (`ServiceWorkerGlobalScope`, only export) from `$app/service-worker`, `version` from `$app/env`, and `assets`/`immutable`/`prerendered`/`routes` (`{ page, endpoint }`; no `build`/`files`) from `$app/manifest`. `$app/paths` works; `type: 'module'` (no `importScripts`). TS SW needs `src/service-worker/tsconfig.json` extending `$app/tsconfig/service-worker`, excluded from root `tsconfig.json`.
-- **Runtime:** `x-sveltekit-*` query params rejected; `getRequest()`/`setResponse()` (`@sveltejs/kit/node`) are sync; prod sourcemaps supported; dev static CORS uses Vite `server.cors.origin`; version polling defaults to 1h (`version.pollInterval: 3600000`) + responses/focus/visibility.
-- **Typed paths:** `Path`/`AssetPath` omit leading `/` (`asset('foo.png')`, `resolve('blog/hello')`; route IDs keep leading `/`). `resolve()` rejects URLs (`3.2.0+`) and takes literals (cast via `$app/types` `RouteId`/`Path`/`AssetPath` when dynamic; `Path` is `never` with no routes).
-
-## Generation Fences & Sync Noise
-
-- **No Kit 2-only APIs in Kit 3:** `invalidateAll`, `pushState`, `replaceState`, `$service-worker`, `$lib`, `kit.csrf.checkOrigin`, `kit.prerender.origin`, `noScroll`, `keepFocus`, `data-sveltekit-*-off`, `alias`, `$env/*`, `$app/environment`, `@sveltejs/kit/node/polyfills`, `preloadStrategy`, `handleRenderingErrors`, `explicitEnvironmentVariables`, `base`/`assets`/`resolveRoute` (`$app/paths`), `export const snapshot`, `handleValidationError`, root `Page`/`Navigation*`/`ActionResult`/`SubmitFunction` (now in `$app/state`, `$app/navigation`, `$app/forms`).
-- **No Kit 3-only APIs in Kit 2:** See `references/legacy-migration.md` (`refreshAll`, `goto({ shallow })`, `#lib`, `$app/manifest`, `$app/service-worker`, `paths.origin`, `$app/env/*`, `defineParams`, `snapshot()`, leading-slashless `Path`/`AssetPath`).
-- **Sync noise:** `svelte-kit sync` tsconfig overwrite warnings against `$app/tsconfig.json` are harmless; `svelte-check` errors from `build/` are a `tsconfig.json` exclude gap (`references/tooling.md`).
-
-## Remote Functions (Experimental Opt-In)
-
-Experimental opt-in (Kit 3 primary; Kit 2 delta below); never treat as the baseline over `load`/actions/`+server`.
-
-### Requirements, Build Guard & Security Floors
-
-- Enable **both** flags: `compilerOptions.experimental.async: true` and `experimental.remoteFunctions: true` (Kit 2: `kit.experimental.remoteFunctions: true`).
-- Remote modules match any `remote` segment (`remote.ts` or `*.remote.ts`/`.js`), live anywhere under `src` except **any `server/` directory** (actionable error `3.1.1+`; never in `+page.server.ts`), and can be exported by third-party libraries peering on `@sveltejs/kit`.
-- **Build guard:** Kit 3 fails the build if remote modules exist without `experimental.remoteFunctions: true`; Kit `2.70.x` can silently pass and leak server code or no-op — always verify both flags.
-- **Four flavours** (`$app/server`, plus `requested`, `RemoteQuery`, `RemoteForm`, `RemoteFormEnhanceInstance`, `RemoteFormEnhanceCallback`): `query` (`query.batch`, `query.live`), `form`, `command`, `prerender`.
-- **Security floor (`3.4.1+`):** Patches quadratic CPU form DoS (`CVE-2026-128120`), remote-form memory exhaustion, SSR repeated-issue DoS, unbounded arrays (capped at **1,000 missing indexes**), private `query.batch` (`CVE-2026-128119`) & `query.live` collisions, and wrong HTTP method rejection (`3.4.0+`). Strictly same-origin (ignores `csrf.trustedOrigins`). Oct/Nov 2026 advisories are **not backported to `2.70.4`** — upgrade to `3.4.1+` for prod.
-
-### Queries (`query`, `query.batch`, `query.live`)
-
-```svelte
-<script lang="ts">import { getPosts } from './posts.remote';</script>
-<p>{(await getPosts()).length} posts</p>
-<button onclick={async () => console.log(await getPosts())}>Inspect</button>
-```
-
-- **Awaitable anywhere:** Templates, init, handlers, module scope, universal `load`, async callbacks. Identical calls share one active cache. `.run()` does not exist; never generate it.
-- **Cache & server `load`:** Keys use serialized args (object/Map/Set entries sort automatically; use arrays when order matters). Results awaited in server `load` are not redundantly serialized into the page payload (`3.3.1+`).
-- **Prerendered pages:** `query` cannot run on fully prerendered pages (`export const prerender = true`, e.g. `adapter-static`); use `prerender` remote functions (build-time public static data only — never private data).
-- **`query.batch` & `query.live`:** `query.batch` batches concurrent calls (`requested(...)` supported). `query.live` yields `AsyncIterable` streams (async-iterable with `connected` & `reconnect()`, no `refresh()`); SSR consumes first yield and closes; client consumers share one connection; SSE keep-alive + explicit `Accept` header; cancel via generator `request.signal`; nested queries re-run per iteration (`3.4.1+`). Exclude `Cache-Control: no-store` streams from SW caching; reserve for long-lived streams.
-
-### Remote Forms, Commands & Context
-
-- **Mandatory `.as(...)` (Kit 3):** Build every field & action button via `myForm.fields.foo.as(...)` (hand-built objects fail validation). `.as('radio'|'checkbox', val, checked)` takes a 3rd `checked` arg for post-submit reset.
-- **Validation & `enhance`:** `validate({ all })` checks untouched fields; `field.touched()` reports dirtiness; instances expose `submit()` (boolean validity) & `submitted`. `enhance` receives a form-instance copy (`RemoteFormEnhanceInstance`/`RemoteFormEnhanceCallback`), not `{ form, data, submit }`, and does not auto-reset (`form.element.reset()`).
-- **Fields & files:** Prefix sensitive fields with `_` (`_password`) so they never echo on validation reload. Make checkbox booleans optional/defaulted (unchecked absent from `FormData`). `3.4.1+` allows `undefined` in `RemoteFormInput` arrays and literal `true` in schemas, rejecting >1,000 missing indexes. Use `enctype="multipart/form-data"` for files; `command` accepts `File` directly.
-- **`getRequestEvent()`, errors, redirects & tracing:** No response headers (except cookies in `form`/`command`); on Kit 3, `event.url`/`params`/`route` are **inaccessible in `query` bodies**. Invalid args hit `handleError` with `kind: 'validation'` (no `handleValidationError` on Kit 3); avoid `unchecked`. `redirect(...)` works in `query`/`form`/`prerender` — **forbidden in `command`**. Hydratable transport handles rich non-JSON types natively; emits `sveltekit.remote.call.file` OpenTelemetry span (`3.4.0+`).
-
-### Single-Flight Mutations & Kit 2 Delta
-
-- **Single-flight refresh:** Server-driven: `getPosts().refresh()`, `getPost(id).set(val)` (in `form`/`command`/query), or `getStream(id).reconnect()`. Client-requested: `.updates(...)` on client, accepted via `requested(queryFn, limit)` (yields `{ arg, query }`; `.refreshAll()`/`.reconnectAll()`) — **always bound `limit`** to prevent DoS; unaccepted refreshes error on Kit 3 unless explicitly ignored or accepted.
-- **Kit 2 delta (`@sveltejs/kit@2.*`):** Available `2.27+` (awaitable/`query.live`/current `enhance` `2.61+`; `command` `File` `2.64+`; proto-pollution `2.69.1+`; origin check `2.70.0+`). Inside `query`, `getRequestEvent()` exposes the **calling page's** `route`/`params`/`url` — never trust `event.route.id` for remote auth. Hand-built fields tolerated (prefer `.as(...)`); `handleValidationError` exists; unaccepted `.updates(...)` does not throw. (Unpatched Dec 2026 security gap above.)
+For platform adapters, runtime bindings (Cloudflare, Bun, Node, Vercel, Netlify, Static), and adapter security floors, see `references/adapters.md`.

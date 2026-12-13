@@ -1,107 +1,119 @@
-# Legacy SvelteKit 2 & Migration Guide
+# Legacy Maintenance & Migration Reference
 
-Load **only** when maintaining a SvelteKit 2 project (`@sveltejs/kit@2.*`) or migrating Svelte 4→5, SvelteKit 2→3, or older remote functions. New projects default to Svelte 5 + SvelteKit 3 (`references/svelte.md`, `references/sveltekit.md`).
+On-demand guidance for maintaining `@sveltejs/kit@2.*` repositories and executing
+upgrades: Svelte `4 -> 5`, SvelteKit `2 -> 3`, and `@sveltejs/adapter-cloudflare`
+`7/8 -> 9 -> 10`. Never apply SvelteKit 3 conventions inside a Kit 2 repo unless
+explicitly migrating.
 
-## SvelteKit 2 Legacy Delta (`@sveltejs/kit@2.*`)
+## 1. Maintaining `@sveltejs/kit@2.*` (Legacy Mode)
 
-### Shared Core Safety Recap
+When `package.json` pins `@sveltejs/kit@^2.*` (latest legacy baseline `2.70.4`):
 
-Timeless SvelteKit architecture lives in `references/sveltekit.md` — apply it on Kit 2 too:
+- **Security caveat (CRITICAL):** `@sveltejs/kit@2.70.4` includes only the Oct 2026
+  subset of patches; it **does not receive Nov 2026 advisories** (`GHSA-ggm8-cv6q-2c35`
+  stack-trace source read, `CVE-2026-128118` params leak, `CVE-2026-128120`
+  remote-form DoS). Flag upgrading to `@sveltejs/kit@3.4.1+` whenever those
+  surfaces are exposed.
+- **Kit 2 conventions to preserve (do NOT mix Kit 3 APIs here):**
+  - Config lives in **`svelte.config.js`** (`kit: { adapter, alias, csrf, experimental }`)
+    paired with `sveltekit()` (zero arguments) in `vite.config.ts`.
+  - Keep **`$lib/...`** imports, **`.svelte-kit/tsconfig.json`** in `tsconfig.json`,
+    **`src/params/<name>.ts`** (`export function match(param)`), **`$env/static/*`** /
+    **`$env/dynamic/*`**, **`$app/environment`**, and **`$service-worker`**.
+  - On Kit `2.12+` with Svelte 5, prefer `$app/state` over `$app/stores` (`$app/stores`
+    is deprecated in `2.12+` and removed in `3.0`) and `resolve`/`asset` from
+    `$app/paths` (`2.26+`), while keeping `svelte.config.js`.
 
-- Default to `load`, form actions, `+server`, `$app/state` (never `$app/stores` in new Svelte 5 code), and `./$types` (`PageProps` adds `params` in `2.24+`).
-- No per-user mutable state in top-level server modules — use `event.locals`, cookies, DB/sessions, or `getRequestEvent()` (`2.20+`). Keep `load` free of writes/side effects.
-- In `load`: use `url.searchParams.get()`, attach `.catch(() => {})` to streamed promises, never rely solely on layout `load` for auth, and start fetches before `await parent()`.
-- In `handleFetch`: forward cookies only to a hardcoded first-party allowlist via `event.cookies.get(...)`.
-- In forms: `use:enhance` for POST `+page.server` actions only, update `event.locals` after auth cookie mutations, set explicit cookie flags (`httpOnly`, `secure`, `sameSite: 'lax'`, `path: '/'`), parse custom `onsubmit` with `deserialize()`, never POST to `?/` or `?/default`, and pass `form={form ?? undefined}` to optional child props.
-- Use `read(asset)` (`2.4+`) from `$app/server`, and root-relative `href="/#section"` in shared layouts to avoid prerender crashes.
+## 2. Migrating Svelte 4 -> Svelte 5 (`npx sv migrate svelte-5`)
 
-### SvelteKit 2 API Deltas (vs SvelteKit 3)
+Run `npx sv migrate svelte-5` first, then manually audit what the codemod cannot
+safely rewrite:
 
-| Area | SvelteKit 2 API / Behavior | Notes |
-|---|---|---|
-| **Config** | `svelte.config.js` OR `sveltekit({...})` in `vite.config.*` (`2.62+`) | Passing options to `sveltekit(...)` ignores `svelte.config.js` (no outer `kit` key). Never split across both; preserve existing layout. |
-| **Aliases & server** | `$lib` and `$lib/server` | `kit.files.lib` and `kit.alias` remain valid; never use `#lib`. |
-| **Env vars (default)** | `$env/static/private\|public`, `$env/dynamic/private\|public`, `$app/environment` | Default on Kit 2. Keep private env and `$lib/server` out of client/shared code. |
-| **Env vars (opt-in)** | `kit.experimental.explicitEnvironmentVariables: true` (`2.63+`) | `src/env.ts` + `defineEnvVars` from `@sveltejs/kit/env` (`2.70+`; `@sveltejs/kit/hooks` deprecated), `$app/env/private\|public`, `$app/env`. Opt-in only. |
-| **Navigation & reload** | `invalidateAll()`, `pushState()`, `replaceState()`, `goto(url, { noScroll, keepFocus, replaceState })` | `invalidateAll()` resets `page.state`. Disable link options with `data-sveltekit-*-off`. Paths use `base`/`assets`/`resolveRoute` (or `resolve`/`asset` with leading `/` on `2.26+`) from `$app/paths`. |
-| **Snapshots** | `export const snapshot = { capture, restore };` | Page/layout export in `+page.svelte`/`+layout.svelte` (not `snapshot()`). |
-| **Service workers** | `$service-worker` (`build`, `files`, `prerendered`, `version`) | Not `$app/service-worker` or `$app/manifest`. |
-| **Rendering errors** | `kit.experimental.handleRenderingErrors: true` (`2.54+` + Svelte `5.53+`) | Opt-in only (unconditional in Kit 3). Read passed `error` prop rather than `page.error`. |
-| **Remote validation** | `handleValidationError` hook | Kit 2 only (replaced by `handleError` with `kind: 'validation'` in Kit 3). |
-| **Prerender** | `.md`/`.mdx` precompression (`2.66+`); `prerender.handleInvalidUrl` (`2.67+`) | Use `handleInvalidUrl`, not `handleHttpError`, for unparseable URLs. |
+- **Props & two-way bindings:** `export let foo` becomes `let { foo } = $props()`.
+  Audit every `$bindable()` added conservatively by the codemod - remove `$bindable()`
+  unless parent components genuinely use `bind:prop`.
+- **Reactivity (`$:` -> `$derived` / `$effect`):** The codemod often turns `$:`
+  statements into `run(() => { ... })` (`svelte/legacy`) or `$effect`. Refactor
+  derived computations into `$derived` / `$derived.by` and state mutations into
+  event handlers or writable `$derived` (`5.25+`).
+- **Events & Slots:** Convert `createEventDispatcher()` to typed callback props
+  (`onsubmit?: (data: T) => void`), `on:click|preventDefault` to explicit
+  `onclick={(e) => { e.preventDefault(); ... }}`, and `<slot>` / `let:item` to
+  `{#snippet}` + `{@render children?.()}`.
+- **Actions & Motion:** Migrate `use:action` with reactive parameters to
+  `{@attach ...}` (`5.29+`), `spring`/`tweened` stores to `Spring`/`Tween` classes
+  (`svelte/motion`), and `<svelte:component this={Comp}>` to direct `<Comp />`.
+- **Imperative tests & entrypoints:** Replace `new Component({ target, props })`,
+  `$set`, `$on`, and `$destroy()` with `mount`, `hydrate`, reactive prop objects,
+  callback props, and `unmount`.
+- **Template tags (`5.56+`):** Replace reactive `{@const x = expr}` inside blocks
+  with `{const x = $derived(expr)}` (plain `{const x = expr}` is non-reactive!)
+  once `svelte@^5.59.2` (`5.60.2` current) is installed.
 
-### Security Floor, Backport Gap, & Generation Fence (Dec 2026)
+## 3. Migrating SvelteKit 2 -> SvelteKit 3 (`npx sv migrate sveltekit-3`)
 
-- **Kit 2 floor (`2.70.4+`):** Covers non-prod `NODE_ENV` CSRF/origin enforcement (`2.70.0+`; `csrf.checkOrigin` defaults `true`, deprecated for `csrf.trustedOrigins`), `Accept` ReDoS (`2.70.2+`, `CVE-2026-66062`), `vite preview` traversal, self-fetch SSRF, `//` SSR module import (`CVE-2026-128116`), and `reroute` `URIError` (`CVE-2026-128117`). Adapter floors: `node >= 5.5.8`, `vercel >= 6.3.5`, `static >= 3.0.11`, `cloudflare >= 7.2.10`.
-- **Unpatched 2.x warning:** Nov 25 advisories (`Vary: Accept` cache poisoning, multi-param ReDoS, `+server` CSRF gaps) and **all** Oct/Nov remote-function advisories (`CVE-2026-128120` form DoS, `query.batch`/`query.live` collisions, remote form memory/array DoS) are **not backported to 2.x** as of Dec 2026. Upgrade to SvelteKit `3.4.1+`, especially if using remote functions, public `+server` routes, or multi-param routes.
-- **Generation fence (Kit 2):** Never emit Kit 3-only APIs in Kit 2 code: `refreshAll`, `goto({ shallow, persistState, reset })`, `$app/manifest`, `$app/service-worker`, `#lib`, `paths.origin`, leading-slashless `Path`/`AssetPath` (`asset('foo.png')` — Kit `2.26+` keeps leading `/`), `defineParams`, `snapshot()` from `$app/navigation`, `@sveltejs/kit/params`, `$app/forms`/`$app/state`/`$app/navigation` type imports, or universal-over-server `config` precedence.
+Prerequisites: Node `22.17+`, `svelte@^5.59.2` (`5.60.2` recommended), `vite@^8.3.7`
+(`8.4.2` current), `typescript@^6.0.0` (or `7.1+` on Kit `3.5.0+`). Run
+`npx sv migrate sveltekit-3 --tasks all --confirm` (`sv@1.9.0+`, non-interactive,
+already includes `app-state`; note legacy `sv migrate svelte-5` delegates to
+interactive `svelte-migrate@1`), then verify every breaking surface:
 
-## Migration Doctrine & Svelte 4 → 5
-
-Migrate whole components coherently — never leave mixed-generation hybrids; keep legacy files legacy for tiny fixes. Verify each step with `npx sv check`, tests, and a production build.
-
-```bash
-npx sv migrate svelte-5
-# SvelteKit 2.12+ only (skip if jumping directly to SvelteKit 3):
-npx sv migrate app-state
-```
-
-- On `sv 1.x`, `svelte-5` delegates to `svelte-migrate@1` (`--tasks` ignored). VS Code also has **"Migrate Component to Svelte 5 Syntax"** per file.
-- Automates: dependency bumps, `let`→`$state`, `$:`→`$derived`/`$effect`, `on:click`→`onclick`, `<slot>`→snippets + `{@render}`, `new Component(...)`→`mount(...)`.
-
-### Manual `@migration` Cleanup
-
-Resolve and delete every `@migration` comment left by the CLI:
-
-| Pattern | Action |
+| Kit 2 Surface | Kit 3 Replacement (`@sveltejs/kit@3.4.1+` / `3.5.2`) |
 |---|---|
-| `run()` (`svelte/legacy`) | Ambiguous `$:` stopgap (runs once on server, `$effect.pre` on client). Replace computed values with `$derived`/`$derived.by`, browser side effects with `$effect`, then delete `run()`. |
-| Event modifiers (`svelte/legacy`) | Replace `preventDefault(handler)` wrappers by inlining `event.preventDefault()` inside `onsubmit` / `onclick`. |
-| `createEventDispatcher` | Untouched by CLI. Replace with typed callback props (`references/svelte.md`). |
-| `beforeUpdate` / `afterUpdate` | Untouched by CLI. Map `beforeUpdate` → `$effect.pre(...)` and `afterUpdate` → `$effect(...)` (plus `await tick()` when waiting on DOM updates). |
-| Slots → snippets | Audit converted named slots and `let:` slot props against `{#snippet}` / `{@render}` rules (`references/svelte.md`). |
+| `svelte.config.js` + `sveltekit()` | Delete `svelte.config.js`; move Kit & `vite-plugin-svelte` options top-level into `sveltekit({ ... })` in `vite.config.ts` (`vitePlugin` removed; `prerender.origin` -> `paths.origin`; `experimental.tracing` -> `tracing`; remove `@sveltejs/kit/node/polyfills`) |
+| Vite 6/7 `rollupOptions` & `esbuild` | Vite 8 Rolldown/Oxc: `build.rolldownOptions` & `oxc` |
+| `$lib/*` imports | `package.json` `"imports": { "#lib": "./src/lib/index.js", "#lib/*": "./src/lib/*" }` -> `#lib/*` with mandatory explicit extensions (`.js` preferred for ESM, e.g. `.svelte.js` for `.svelte.ts`; `.ts` also resolves under `$app/tsconfig`; `.svelte` for components; never extension-less) across JS/TS, `.svelte`, `.storybook/`, and `<style>` blocks (`sv@1.9.0` + Vite `8.4+`) |
+| `.svelte-kit/tsconfig.json` | Root `tsconfig.json` extends `"$app/tsconfig"` with explicit `"include"`/`"exclude"` (`exclude: ["src/service-worker"]`); add separate `src/service-worker/tsconfig.json` extending `"$app/tsconfig/service-worker"` |
+| `src/params/<name>.ts` (`match`) | Single `src/params.ts` via `export const params = defineParams({ ... })` (`@sveltejs/kit/params`) with explicit param types |
+| `$env/static/*`, `$env/dynamic/*`, `$app/environment` | Declare in `src/env.ts` (`export const variables = defineEnvVars(...)` from `@sveltejs/kit/env`); read via `$app/env/private`, `$app/env/public`, and `$app/env` (`%sveltekit.env.VAR%` in `app.html`) |
+| `$app/stores` (`$page`, `$navigating`, `$updated`) | `$app/state` (`page`, `navigating`, `updated.current`; `page.url` is readonly) |
+| `base`, `assets`, `resolveRoute` (`$app/paths`) | `resolve('/route/[id]', { id })` (no leading `/` for pathnames) and `asset('file.png')` (no leading `/`) from `$app/paths` |
+| `invalidateAll()`, `pushState`/`replaceState`, `goto` opts | `refreshAll()`, and `goto(url, { state, replace: true, reset: false, shallow: true, persistState })` (`replaceState` -> `replace`; `keepFocus`/`noScroll` -> `reset: false`) |
+| `$service-worker` | `$app/manifest` (`immutable` -> `a.path`, `assets` -> `asset(a.path)`, `prerendered` -> `resolve(p.path)`; all `{ path }[]`) + `$app/env` (`version`) + `$app/service-worker` (`self`) |
+| `csrf.checkOrigin: false` | `csrf: { trustedOrigins: ['https://...'] }` |
+| `error(status, obj)`, hooks, `handleValidationError` & `204` | `error(status, 'msg', extra?)` requires string 2nd arg; hook types (`Handle`, `Reroute`, `Transport`, etc.) move to `@sveltejs/kit/hooks`; `handleError` removes top-level `status`/`message` (discriminate on `kind`, read `input.error`; `handleValidationError` folds into `kind: 'validation'`, runs for expected errors too); `204` has no body |
 
-## Migrating SvelteKit 2 → 3
+## 4. Migrating `@sveltejs/adapter-cloudflare` (`7/8 -> 9 -> 10`)
 
-Do not hand-roll a Kit 3 upgrade from Kit 2 prep steps (`vite.config` move, `$app/state`, or opt-in explicit env above). Run the task-based CLI migrator:
+Cloudflare deployments shifted across two major architectural boundaries - inspect
+both `package.json` and project root config files before editing:
 
-```bash
-npx sv migrate sveltekit-3 --tasks all --confirm
-# Non-interactive: add --no-git-check --install <pm> (or --no-install)
-```
+- **Step A - `v7 / v8 -> v9` (Pages to Workers & `cloudflare:workers`):**
+  1. Migrate Cloudflare Pages (`pages_build_output_dir`, `_routes.json`,
+     `adapter-cloudflare-workers`) to **Cloudflare Workers Static Assets**
+     (target `9.0.1+` for `#17863` build-machine file leak fix).
+  2. Replace **all** `event.platform?.env`, `platform?.context.waitUntil`, and
+     `platform?.caches` usages:
+     - Bindings & background tasks: `import { env, waitUntil } from 'cloudflare:workers';`
+     - Request metadata: `event.request.cf` (instead of `platform.cf`)
+     - Cache API: global `caches`
+  3. Move response header/redirect logic targeting SSR routes out of
+     `static/_headers` and `static/_redirects` into `src/hooks.server.ts` or
+     `+server.ts` (Workers Static Assets applies those files strictly to static assets).
+- **Step B - `v9 -> v10.0.0+` (`wrangler.jsonc` to `cloudflare.config.ts` & Vite Plugin v2):**
+  1. Upgrade to `@sveltejs/kit@^3.4.0` (`3.5.2` recommended),
+     `@sveltejs/adapter-cloudflare@^10.0.0` (`#17863` is already patched in
+     `9.0.1+` & `10.0.0+`), and `@cloudflare/vite-plugin@^2.0.0` (`cf` CLI `1.0+`;
+     requires Node.js `22.18+` & `"type": "module"` - not Bun). Do **not** add
+     `cloudflare()` separately in `vite.config.ts` `plugins`.
+  2. Replace `wrangler.jsonc` / `wrangler.toml` with **`cloudflare.config.ts`**
+     at the Vite project root (`npx cf migrate --bundler vite`;
+     `import { bindings, defineConfig } from 'cf/config'`). Lingering `wrangler.*`
+     files without `cloudflare.config.ts` throw.
+  3. Add `.cloudflare` to `.gitignore` and point ambient Worker binding types to
+     `.cloudflare/types/index.d.ts` (generated via `cf workers types`, replacing
+     `wrangler types` output).
+  4. Remove deleted adapter options in `vite.config.ts`:
+     - Delete `config` (auto-discovered from `cloudflare.config.ts`).
+     - Replace `platformProxy: { persist, ... }` with `persistState` and
+       `remoteBindings` (note: local binding state persists under `<path>/v3`).
 
-- Includes `$app/state` conversion (no separate `sv migrate app-state` needed).
-- **Automated:** bumps `package.json` to Kit 3, TS 6 peer, matching adapter majors, and `#lib` `imports`; moves `svelte.config.js` into `sveltekit({...})` in `vite.config` and deletes it; retargets `tsconfig` to `$app/tsconfig`; rewrites `$lib/x` → `#lib/x.js`, folder matchers → `src/params.ts` (`defineParams`), `$env/static/*` → `$app/env/*` + generated `src/env.ts`, `$app/stores`/`$page` → `$app/state`/`page`, `pushState`/`replaceState` → `goto({ shallow, state, replace })`, external redirects → `{ external: true }`, hook types → `@sveltejs/kit/hooks`.
+## 5. Post-Migration Verification Checklist
 
-### Manual `MIGRATION_TASKS.md` & Unlisted Traps
-
-Work through `MIGRATION_TASKS.md` one task per commit (`https://svelte.dev/docs/kit/migrating-to-sveltekit-3`):
-
-- **Fix removed config options first:** `svelte-kit sync` hard-fails with named errors (e.g. `config_option_removed_check_origin`) until removed keys are cleared.
-- **`MIGRATION_TASKS.md` scope:** `$service-worker` replacement (`self` from `$app/service-worker`, `version` from `$app/env`, assets from `$app/manifest` — no `build`/`files` rename — plus separate SW TS project), `error(status, {...})` → `error(status, message)`, `invalidateAll` → `refreshAll` (preserves `page.state`), `json`/`text` → `Response.json`/`new Response`, `csrf.checkOrigin` removal, and `goto` destination audit.
-- **Generated `src/env.ts` build trap:** all detected vars default to required at build time. Wrap runtime-only/optional vars with `building ? v.optional(...) : ...` or builds fail with `env_invalid`.
-- **Deprecations left working:** page-level `export const snapshot` still compiles on Kit 3; migrate to `snapshot()` incrementally.
-- **Three traps `svelte-check` catches that `MIGRATION_TASKS.md` omits:**
-  1. `sequence<Handle>(...)` keeps its obsolete type arg — Kit 3 `sequence` takes none; drop `<Handle>`.
-  2. Generated `src/params.ts` function matchers have implicit-`any` params — annotate `(param: string)`.
-  3. Generated `"#lib"` barrel entry points to `src/lib/index.js` even if absent — create it or remove the bare `"#lib"` key in `package.json`.
-- **String-literal mocks (`vi.mock` / `jest.mock`):** migrator rewrites `import` statements, **not** module strings. Grep the full repo (`*.test.*`, `*.spec.*`, setup files, fixtures) for `$app/stores`, `$app/environment`, `$env/`, `$lib`, and `$service-worker`.
-- **npm dist-tag lockfile pitfall:** bare `npm install` does not re-resolve a dist-tag once pinned in `package-lock.json`. If `npm install` reports "up to date" on an old line, reinstall explicitly (`npm install @sveltejs/kit@latest @sveltejs/adapter-<name>@latest`).
-- **Manual markers:** Search for and resolve `@migration-task` comments left by `sv migrate sveltekit-3` (legacy `svelte-5` uses `@migration`).
-- **`@sveltejs/adapter-cloudflare@9` (Pages → Workers):** removed Cloudflare Pages and adapter `fallback` (Workers-only; `adapter-auto@9` also targets Workers). Remove `pages_build_output_dir`, adapter `routes`, and `_routes.json`; switch `wrangler pages` → `wrangler dev`/`deploy` + Workers Builds; move fallback routing to Wrangler `assets.not_found_handling`; drop `paths.assets` (rejected); configure `worker` if needed (`wrangler ^4.162.0`).
-- **TypeScript 6 peer vs TypeScript 7:** npm `typescript@latest` is `7.x`, but `@sveltejs/kit@3.4+` still peers `typescript ^6.0.0` (errors on TS 7 alone). Keep `typescript@~6`; for opt-in TS 7 `svelte-check`, use the dual install in `references/tooling.md`.
-
-## Remote Functions Breaking-Only Upgrade Checklist
-
-Remote functions stay opt-in experimental (`references/sveltekit.md`); stable `load`, form actions, and `+server` remain the default target. Fix breaking items first:
-
-1. **Kit `2.58+`:** pass required `limit` to every `requested(query, limit)` call and destructure `{ arg, query }`.
-2. **Kit `2.61+`:** replace removed `someQuery(...).run()` with `await someQuery(...)` (never keep `.run()` fallbacks).
-3. **Kit `2.61+`:** update `enhance(...)` callbacks — they now receive a **form-instance copy** instead of `{ form, data, submit }`; call `await form.submit()`.
-4. **Kit `3.x` deltas:** adopt mandatory `form.fields.foo.as(...)`, remove `event.url`/`event.params`/`event.route` reads in queries, expect wrong HTTP methods to be rejected (`3.4.0+`), and upgrade to **`3.4.1+`** (Kit 2 `2.70.4` lacks remote-function security backports).
-
-## Post-Migration References
-
-- Runes, snippets, attachments, `{const}`/`{let}`, async, motion: `references/svelte.md`
-- SvelteKit 3 & remote functions: `references/sveltekit.md`
-- CLI (`sv`), testing, & ecosystem libraries: `references/tooling.md`
+1. Run `npx svelte-kit sync` (and `npx cf workers types` / build sync if on Cloudflare v10).
+2. Run `npx sv check` (`svelte-check@4.7.9+`) with zero errors and zero legacy warnings (plus `npx tsc --noEmit -p src/service-worker/tsconfig.json` if a service worker exists).
+3. Grep for leftover mixed-generation artifacts: `svelte.config.`, `\$lib/`,
+   `\$app/stores`, `\$env/`, `platform\.env`, `export let `, `on:[a-z]+`, `<slot`,
+   `createEventDispatcher`, `rollupOptions`.
+4. Run unit/component tests (`vitest`) plus a real production build & preview
+   smoke test (`vite build && vite preview` or `bun --bun run build`).
