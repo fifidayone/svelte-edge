@@ -1,4 +1,4 @@
-# Svelte 5 Reference (`svelte@5.60.2`)
+# Svelte 5 Reference (`svelte@5.61.0`)
 
 Pure Svelte 5 runtime, compiler, reactivity, template, async, and motion rules.
 Never mix legacy Svelte 3/4 syntax (`export let`, `$:`, `on:`, `<slot>`,
@@ -34,7 +34,9 @@ Never mix legacy Svelte 3/4 syntax (`export let`, `$:`, `on:`, `<slot>`,
 - **Timing & batching:** State mutations are batched. Use `tick()` to await DOM
   updates, `settled()` (`5.36+`) to await all pending async/render work, and
   `flushSync(() => ...)` only when synchronous DOM measurement or third-party
-  focus rules strictly require immediate commit.
+  focus rules strictly require immediate commit. Since `5.61.0+`, `flushSync` warns
+  (and becomes a no-op in Svelte 6) in invalid positions, and is ignored there in
+  async mode.
 - **Built-in reactive collections & media (`svelte/reactivity` & `.../window`):**
   - Prefer `SvelteMap`, `SvelteSet`, `SvelteURL`, `SvelteURLSearchParams`, and
     `SvelteDate` over manual `$state` reassignments on native collections.
@@ -148,9 +150,11 @@ Never mix legacy Svelte 3/4 syntax (`export let`, `$:`, `on:`, `<slot>`,
     (`get_abort_signal_after_await` throws if called after `await`) so stale
     in-flight requests abort automatically. Use `$state.eager(value)` (`5.41+`)
     sparingly for immediate UI feedback before a pending `await` settles (e.g.,
-    active nav link).
+    active nav link). Since `5.61.0+`, teardown functions can read the latest
+  values with `$state.eager(...)` as well.
   - **`fork()` (`5.42+`) & `hydratable()` (`5.44+`, security floor `5.55.7+`):**
-    Use `const f = fork(() => { state = next })` (`from 'svelte'`) outside
+    Use `const f = fork(() => { state = next })` (`from 'svelte'`; `fork().commit()` inside
+  an `` throws `fork_timing` since `5.61.0+`) outside
     effects to pre-evaluate upcoming async state transitions off-screen before
     `f.commit()` or `f.discard()`. Use `hydratable(key, () => promise)` to
     serialize async SSR results safely into HTML without double-fetching on

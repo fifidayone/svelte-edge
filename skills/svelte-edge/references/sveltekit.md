@@ -46,7 +46,7 @@ Node `22.17+`, TypeScript `^6.0.0` or `7.1+`/`tsrs` sync on `3.5.0+`). For
   and `tsrs` during `svelte-kit sync` typegen and `tsconfig.json` validation.
 - **Typed route params (`src/params.ts`):** Must export named **`params`** via
   `defineParams` from `@sveltejs/kit/params` (replaces `src/params/*.ts`;
-  security floor `3.1.2+` for `CVE-2026-128118` server-code leak):
+  security floor `3.1.1+` for `CVE-2026-128118` server-code leak):
 
       import { defineParams } from '@sveltejs/kit/params';
       export const params = defineParams({
@@ -164,7 +164,7 @@ Node `22.17+`, TypeScript `^6.0.0` or `7.1+`/`tsrs` sync on `3.5.0+`). For
   components). Any file with a `remote` segment (`data.remote.ts`, `remote.ts`)
   outside `server/` directories becomes an RPC boundary - **having `*.remote.ts`
   files without the flag throws a build error**. Require `@sveltejs/kit@3.4.1+`
-  (`CVE-2026-128120` remote-form array DoS fix & `query.live` nested refresh fix;
+  (`CVE-2026-149506` remote-form array DoS fix & `query.live` nested refresh fix;
   `3.5.0+` fixes Firefox `window.fetch` warning when awaiting remote functions in `load`).
 - **Four helpers (`from '$app/server'`):**
   - `query(schema?, fn)` (plus `query.batch` for N+1 batching - callback receives

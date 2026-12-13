@@ -1,9 +1,9 @@
-# Tooling & Testing Reference (`sv@1.9.0` / `svelte-check@4.8.0`)
+# Tooling & Testing Reference (`sv@1.10.0` / `svelte-check@4.8.0`)
 
 CLI workflows, type-checking gates, and Svelte 5 testing patterns. Prefer
 official `sv` workflows over ad-hoc setup.
 
-## 1. Official `sv` CLI (`sv@1.9.0`)
+## 1. Official `sv` CLI (`sv@1.10.0`)
 
 Always run non-interactively in CI or automated tasks (`--no-install` when
 batching changes; respect the repo's lockfile across `npm`, `pnpm`, `yarn`, `bun`, `deno`).
@@ -22,10 +22,12 @@ batching changes; respect the repo's lockfile across `npm`, `pnpm`, `yarn`, `bun
   - *Styling & UI:* `tailwindcss` (Vite plugin v4; supports plugins like typography/forms), `storybook`, `mdsvex`, `paraglide` (i18n).
   - *Data & Auth:* `drizzle` (SQLite/Postgres/MySQL + Docker/D1/Turso/Neon), `better-auth` (replaces legacy Lucia add-on).
   - *Quality & Testing:* `vitest` (unit + browser component setup), `playwright` (E2E), `eslint`, `prettier` (note: in `sv@1.9.0+`, `format`/`fmt` scripts invoke Prettier explicitly without falling back to an arbitrary global `prettier` binary).
-  - *Adapters (`sveltekit-adapter`):* Supports all 7 official targets (`npx sv add sveltekit-adapter="adapter:<target>"`): `auto`, `node`, `cloudflare`, `vercel`, `netlify`, `static`, and `bun`.
+  - *Adapters (`sveltekit-adapter`):* Supports all 7 official targets (`npx sv add sveltekit-adapter="adapter:<target>"`): `auto`, `node`, `cloudflare`, `vercel`, `netlify`, `static`, and `bun`; `sv@1.10.0+` defaults Cloudflare to
+    `adapter-cloudflare@10` and drops the former `cfTarget` option.
   - *DX:* `devtools` (Svelte DevTools via `@sveltejs/vite-devtools-svelte`, replacing deprecated `inspector` option), `devtools-json` (Chrome DevTools workspace).
 - **Migrations (`npx sv migrate`):** Run official codemods before manual edits
-  (`sveltekit-3 --tasks all --confirm` is non-interactive and includes
+  (`sveltekit-3 --tasks all --confirm` is non-interactive (needs `svelte@5.59.2+` for
+  trailing-comment parsing on `sv@1.10.0+`) and includes
   `app-state`; legacy `svelte-5` delegates to `svelte-migrate@1` and prompts
   interactively regardless of `--confirm`); see `references/legacy-migration.md`
   for post-codemod manual checks.

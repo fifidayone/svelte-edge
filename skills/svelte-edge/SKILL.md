@@ -57,16 +57,16 @@ with platform bindings or deployment config:
 | **CLI & testing:** `sv create/add/migrate/check`, flags, adapters, `devtools`, `svelte-check`/TS 6 & TS 7 (`--tsgo`/`tsrs`) gates, Vitest/Playwright/Storybook, `.svelte.test.ts`, `$effect.root` | `references/tooling.md` |
 | **Legacy & migration (on-demand):** `@sveltejs/kit@2.*` (`kit.experimental.*`, `$lib`, `$env/*`, `svelte.config.js`), or migrating Svelte 4->5, Kit 2->3, Cloudflare Pages->Workers (`adapter-cloudflare` 7/8->9->10), or remote functions | `references/legacy-migration.md` |
 
-## Universal Core Floors (2026-12-12)
+## Universal Core Floors (2026-12-13)
 
-Baseline: `svelte` **5.60.2**, `@sveltejs/kit` **3.5.2**, `sv` **1.9.0**,
+Baseline: `svelte` **5.61.0**, `@sveltejs/kit` **3.5.2**, `sv` **1.10.0**,
 `svelte-check` **4.8.0**, `svelte-language-server` **0.19.0**, `vite` **8.4.2**,
 `@sveltejs/vite-plugin-svelte` **7.3.3**. Adapter and Kit 2 legacy floors live
 in `references/adapters.md` and `references/legacy-migration.md`.
 
 | Area | Min Safe | Why |
 |---|---|---|
-| Vite (**CRITICAL**) | `8.3.7+` (`8.2.5+`/`8.1.7+`/`7.3.8+`/`6.4.6+`) | `__vite-browser-external` RCE (`CVE-2026-140097`) + Win `server.fs.deny` (`CVE-2026-53571`) |
+| Vite (**CRITICAL**) | `8.3.7+` (`8.2.5+`/`8.1.7+`/`7.3.8+`/`6.4.6+`) | `__vite-browser-external` RCE (`CVE-2026-140097` / `GHSA-p4f5-76q4-ffq7`) + Win `server.fs.deny` (`CVE-2026-53571`) |
 | `svelte-language-server` (**HIGH**) | `0.18.8+` | 3 untrusted-workspace execution advisories (Nov 30) |
-| SvelteKit 3 (**HIGH**) | `3.4.1+` (`3.5.0+` for TS 7.1/`tsrs` sync) | Stack-trace read (`GHSA-ggm8-cv6q-2c35`) & remote-form DoS (`CVE-2026-128120`, fixed `3.4.1+`); `src/params` leak (`CVE-2026-128118`, fixed `3.1.2+`). Peers: Svelte `^5.57.1`, Vite `^8.0.12`, TS `^6.0.0` (or TS `7.1+` sync on `3.5+`), Node `22.17+` |
-| Svelte 5 & tags | `5.59.2+` (tags `5.56+`; `5.60.2` current) | Spread XSS (`GHSA-p965-6jxv-r66x`), destructuring DoS (`GHSA-6mgr-mcq2-29qx`), `hydratable` (`5.55.7+`), `transformError` (`5.53.5+`) |
+| SvelteKit 3 (**HIGH**) | `3.4.1+` (`3.5.0+` for TS 7.1/`tsrs` sync) | Stack-trace read (`GHSA-ggm8-cv6q-2c35` / `CVE-2026-149499`) & remote-form DoS (`CVE-2026-149506`, fixed `3.4.1+`); `src/params` leak (`CVE-2026-128118`, fixed `3.1.1+`). Peers: Svelte `^5.57.1`, Vite `^8.0.12`, TS `^6.0.0` (or TS `7.1+` sync on `3.5+`), Node `22.17+` |
+| Svelte 5 & tags | `5.59.2+` (tags `5.56+`; `5.61.0` current) | Spread XSS (`GHSA-p965-6jxv-r66x`), destructuring DoS (`GHSA-6mgr-mcq2-29qx`), `hydratable` (`5.55.7+`), `transformError` (`5.53.5+`) |

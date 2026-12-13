@@ -63,7 +63,7 @@ deterministic builds and local runtime emulation.
   still open in `1.0.3`): static routes are indexed at build time - deleting
   `build/client/**/*.map` files *after* `adapt` runs causes `500 ENOENT` instead of `404`.
 - **Node (`@sveltejs/adapter-node@6.0.7+`):** Standalone Node `22.17+` server
-  (`node build`). Security floor `6.0.6+` (`GHSA-h6r2-rmf2-rm62` crash fix);
+  (`node build`). Security floor `6.0.6+` (`GHSA-h6r2-rmf2-rm62` / `CVE-2026-149505` crash fix);
   `6.0.7+` serves static assets `<=64 KiB` without stream overhead. Static asset
   manifest is sealed at build time (files dropped into `build/client` post-build
   are ignored) and uses top-level `paths.origin` in `sveltekit({ ... })` /

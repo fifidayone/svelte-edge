@@ -10,8 +10,8 @@ explicitly migrating.
 When `package.json` pins `@sveltejs/kit@^2.*` (latest legacy baseline `2.70.4`):
 
 - **Security caveat (CRITICAL):** `@sveltejs/kit@2.70.4` includes only the Oct 2026
-  subset of patches; it **does not receive Nov 2026 advisories** (`GHSA-ggm8-cv6q-2c35`
-  stack-trace source read, `CVE-2026-128118` params leak, `CVE-2026-128120`
+  subset of patches; it **does not receive Nov 2026 advisories** (`GHSA-ggm8-cv6q-2c35` / `CVE-2026-149499`
+  stack-trace source read, `CVE-2026-128118` params leak, `CVE-2026-149506`
   remote-form DoS). Flag upgrading to `@sveltejs/kit@3.4.1+` whenever those
   surfaces are exposed.
 - **Kit 2 conventions to preserve (do NOT mix Kit 3 APIs here):**
@@ -48,11 +48,11 @@ safely rewrite:
   callback props, and `unmount`.
 - **Template tags (`5.56+`):** Replace reactive `{@const x = expr}` inside blocks
   with `{const x = $derived(expr)}` (plain `{const x = expr}` is non-reactive!)
-  once `svelte@^5.59.2` (`5.60.2` current) is installed.
+  once `svelte@^5.59.2` (`5.61.0` current) is installed.
 
 ## 3. Migrating SvelteKit 2 -> SvelteKit 3 (`npx sv migrate sveltekit-3`)
 
-Prerequisites: Node `22.17+`, `svelte@^5.59.2` (`5.60.2` recommended), `vite@^8.3.7`
+Prerequisites: Node `22.17+`, `svelte@^5.59.2` (`5.61.0` recommended), `vite@^8.3.7`
 (`8.4.2` current), `typescript@^6.0.0` (or `7.1+` on Kit `3.5.0+`). Run
 `npx sv migrate sveltekit-3 --tasks all --confirm` (`sv@1.9.0+`, non-interactive,
 already includes `app-state`; note legacy `sv migrate svelte-5` delegates to

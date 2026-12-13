@@ -7,7 +7,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/fifidayone/svelte-edge/releases"><img src="https://img.shields.io/badge/version-v0.4.0-ff3e00?style=flat-square&labelColor=09090b&logo=github&logoColor=ffffff" alt="version"></a>
+  <a href="https://github.com/fifidayone/svelte-edge/releases"><img src="https://img.shields.io/badge/version-v0.4.1-ff3e00?style=flat-square&labelColor=09090b&logo=github&logoColor=ffffff" alt="version"></a>
   <a href="https://svelte.dev"><img src="https://img.shields.io/badge/Svelte-5.59.2+-27272a?style=flat-square&labelColor=09090b&logo=svelte&logoColor=FF3E00" alt="Svelte 5.59.2+"></a>
   <a href="https://svelte.dev/docs/kit"><img src="https://img.shields.io/badge/SvelteKit_3-3.4.1+-ff3e00?style=flat-square&labelColor=09090b&logo=svelte&logoColor=FF3E00" alt="SvelteKit 3.4.1+"></a>
   <a href="https://svelte.dev/docs/kit"><img src="https://img.shields.io/badge/SvelteKit_2-maintenance_&_migration-27272a?style=flat-square&labelColor=09090b&logo=svelte&logoColor=FF3E00" alt="SvelteKit 2 maintenance and migration"></a>
@@ -29,11 +29,11 @@
 
 ## How it's structured
 
-Designed around progressive disclosure so the agent loads only what the task needs (typically **1 read per work mode**, ~51 KB total across 6 files):
+Designed around progressive disclosure so the agent loads only what the task needs (typically **1 read per work mode**, ~52 KB total across 6 files):
 
 | File | What it covers |
 |---|---|
-| `SKILL.md` | Always-loaded router (~5 KB), core invariants, and active security floors |
+| `SKILL.md` | Always-loaded router (~6 KB), core invariants, and active security floors |
 | `references/svelte.md` | Svelte 5 runes and state architecture, shared state and context, props and bindings, template syntax, snippets, attachments, async Svelte, error boundaries, and motion |
 | `references/sveltekit.md` | Complete SvelteKit 3 architecture (`vite.config`, `#lib`, `src/env.ts`, `src/params.ts`), routing, `load`, form actions, hooks and security, and opt-in remote functions |
 | `references/adapters.md` | SvelteKit 3 deployment matrix for Cloudflare Workers (`adapter-cloudflare@10`, `cloudflare.config.ts`, `cloudflare:workers`), Bun, Node, Vercel, Netlify, and static, with runtime bindings and adapter floors |
@@ -50,7 +50,7 @@ Works with any agent, IDE, or CLI that supports `SKILL.md`.
 
 ## Baseline
 
-**Validated December 12, 2026** — Svelte `5.60.2` · SvelteKit `3.5.2` (current stable) / `2.70.4` (legacy) · `sv` `1.9.0` · `svelte-check` `4.8.0` · `svelte-language-server` `0.19.0` · Vite `8.4.2` · `@sveltejs/vite-plugin-svelte` `7.3.3`.
+**Validated December 13, 2026** — Svelte `5.61.0` · SvelteKit `3.5.2` (current stable) / `2.70.4` (legacy) · `sv` `1.10.0` · `svelte-check` `4.8.0` · `svelte-language-server` `0.19.0` · Vite `8.4.2` · `@sveltejs/vite-plugin-svelte` `7.3.3`.
 
 ## License
 
