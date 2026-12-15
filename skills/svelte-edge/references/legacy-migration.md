@@ -48,17 +48,17 @@ safely rewrite:
   callback props, and `unmount`.
 - **Template tags (`5.56+`):** Replace reactive `{@const x = expr}` inside blocks
   with `{const x = $derived(expr)}` (plain `{const x = expr}` is non-reactive!)
-  once `svelte@^5.59.2` (`5.61.0` current) is installed.
+  once `svelte@^5.59.2` (`5.61.1` current) is installed.
 
 ## 3. Migrating SvelteKit 2 -> SvelteKit 3 (`npx sv migrate sveltekit-3`)
 
-Prerequisites: Node `22.17+`, `svelte@^5.59.2` (`5.61.0` recommended), `vite@^8.3.7`
-(`8.4.2` current), `typescript@^6.0.0` (or `7.1+` on Kit `3.5.0+`). Run
+Prerequisites: Node `22.17+`, `svelte@^5.59.2` (`5.61.1` recommended), `vite@^8.3.7`
+(`8.4.4` current), `typescript@^6.0.0` (or `7.1+` on Kit `3.5.0+`). Run
 `npx sv migrate sveltekit-3 --tasks all --confirm` (`sv@1.9.0+`, non-interactive,
 already includes `app-state`; note legacy `sv migrate svelte-5` delegates to
 interactive `svelte-migrate@1`), then verify every breaking surface:
 
-| Kit 2 Surface | Kit 3 Replacement (`@sveltejs/kit@3.4.1+` / `3.5.2`) |
+| Kit 2 Surface | Kit 3 Replacement (`@sveltejs/kit@3.4.1+` / `3.5.3`) |
 |---|---|
 | `svelte.config.js` + `sveltekit()` | Delete `svelte.config.js`; move Kit & `vite-plugin-svelte` options top-level into `sveltekit({ ... })` in `vite.config.ts` (`vitePlugin` removed; `prerender.origin` -> `paths.origin`; `experimental.tracing` -> `tracing`; remove `@sveltejs/kit/node/polyfills`) |
 | Vite 6/7 `rollupOptions` & `esbuild` | Vite 8 Rolldown/Oxc: `build.rolldownOptions` & `oxc` |
@@ -91,18 +91,21 @@ both `package.json` and project root config files before editing:
      `static/_headers` and `static/_redirects` into `src/hooks.server.ts` or
      `+server.ts` (Workers Static Assets applies those files strictly to static assets).
 - **Step B - `v9 -> v10.0.0+` (`wrangler.jsonc` to `cloudflare.config.ts` & Vite Plugin v2):**
-  1. Upgrade to `@sveltejs/kit@^3.4.0` (`3.5.2` recommended),
-     `@sveltejs/adapter-cloudflare@^10.0.0` (`#17863` is already patched in
-     `9.0.1+` & `10.0.0+`), and `@cloudflare/vite-plugin@^2.0.0` (`cf` CLI `1.0+`;
-     requires Node.js `22.18+` & `"type": "module"` - not Bun). Do **not** add
+  1. Upgrade to `@sveltejs/kit@^3.4.0` (`3.5.3` recommended),
+     `@sveltejs/adapter-cloudflare@^10.0.1` (`#17863` is patched in `9.0.1+` &
+     `10.0.0+`; bundles `@cloudflare/vite-plugin@^2.0.0`), and install `cf`
+     (`1.1.0+`) explicitly (`npm i -D cf` - not bundled; requires Node.js
+     `22.18+` & `"type": "module"` - not Bun; on npm 11 run
+     `npm install-scripts approve workerd` if gated). Do **not** add
      `cloudflare()` separately in `vite.config.ts` `plugins`.
   2. Replace `wrangler.jsonc` / `wrangler.toml` with **`cloudflare.config.ts`**
      at the Vite project root (`npx cf migrate --bundler vite`;
      `import { bindings, defineConfig } from 'cf/config'`). Lingering `wrangler.*`
      files without `cloudflare.config.ts` throw.
-  3. Add `.cloudflare` to `.gitignore` and point ambient Worker binding types to
-     `.cloudflare/types/index.d.ts` (generated via `cf workers types`, replacing
-     `wrangler types` output).
+  3. Add `.cloudflare` to `.gitignore`, add `cloudflare.config.ts` and
+     `.cloudflare/types` to `tsconfig.json` `include`, and point ambient Worker
+     binding types to `.cloudflare/types/index.d.ts` (generated via
+     `cf workers types`, replacing `wrangler types` output).
   4. Remove deleted adapter options in `vite.config.ts`:
      - Delete `config` (auto-discovered from `cloudflare.config.ts`).
      - Replace `platformProxy: { persist, ... }` with `persistState` and

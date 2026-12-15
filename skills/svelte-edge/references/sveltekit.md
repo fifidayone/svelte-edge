@@ -1,4 +1,4 @@
-# SvelteKit 3 Reference (`@sveltejs/kit@3.5.2`)
+# SvelteKit 3 Reference (`@sveltejs/kit@3.5.3`)
 
 Default full-stack guidance for SvelteKit 3 (`vite@^8.0.12`, `svelte@^5.57.1`,
 Node `22.17+`, TypeScript `^6.0.0` or `7.1+`/`tsrs` sync on `3.5.0+`). For
@@ -128,6 +128,11 @@ Node `22.17+`, TypeScript `^6.0.0` or `7.1+`/`tsrs` sync on `3.5.0+`). For
     `window.location.href` for external navigations.
   - Export `export const snapshot: Snapshot<T> = { capture, restore }` in
     `+page.svelte` to preserve transient form/scroll UI state across history pops.
+  - **Opt-in forked preloads (`experimental.forkPreloads`):** Off by default
+    (`sveltekit({ experimental: { forkPreloads: true } })`; Kit `2.49.4+` / `3.0+`
+    with Svelte `5.42+` `fork()`). Pre-renders preloaded navigations off-screen,
+    but remains experimental (known edge cases such as redirects during destination
+    rendering) - never enable or assume enabled unless opted in.
 - **Service workers (`$app/service-worker` & `$app/manifest`):** `$service-worker`
   is **removed**. Import `immutable`, `assets`, and `prerendered` (all `{ path }[]`
   objects) from `$app/manifest` - map `immutable.map((a) => a.path)` directly for

@@ -1,6 +1,6 @@
 # SvelteKit 3 Platform Adapters & Runtime Bindings
 
-Symmetric deployment matrix for SvelteKit 3 (`@sveltejs/kit@3.5.2`, Node `22.17+`).
+Symmetric deployment matrix for SvelteKit 3 (`@sveltejs/kit@3.5.3`, Node `22.17+`).
 For routing, `load`, form actions, hooks, and remote functions, see
 `references/sveltekit.md`.
 
@@ -12,10 +12,10 @@ deterministic builds and local runtime emulation.
 - **Cloudflare Workers (`@sveltejs/adapter-cloudflare`):** Deploys to Cloudflare
   Workers Static Assets. Check `package.json` major version first - **never mix v9
   and v10 config styles**:
-  - **`10.0.0+` (current major; `#17863` build-machine file leak patched in `9.0.1+` & `10.0.0+`):**
-    Requires `@sveltejs/kit@^3.4.0` (`3.5.2` recommended - upgrade first if
-    scaffolded with `sv create` `3.2.x`), `@cloudflare/vite-plugin@^2.0.0`, and
-    `cf` (`1.1.0+`) installed explicitly (`npm i -D cf` - not bundled by the
+  - **`10.0.0+` (`10.0.1` current; `#17863` build-machine file leak patched in `9.0.1+` & `10.0.0+`):**
+    Requires `@sveltejs/kit@^3.4.0` (`3.5.3` recommended - upgrade first if
+    scaffolded with `sv create` `3.2.x`), `@cloudflare/vite-plugin@^2.0.0` (bundled
+    as a direct adapter dependency), and `cf` (`1.1.0+`) installed explicitly (`npm i -D cf` - not bundled by the
     adapter/plugin; requires `"type": "module"` and Node.js `22.18+`, throws on
     Bun; on npm 11 run `npm install-scripts approve workerd` if gated; deploy
     with `npx cf deploy`). Switch via
@@ -38,7 +38,9 @@ deterministic builds and local runtime emulation.
         });
 
     Adapter options `config` and `platformProxy` are **removed** - use `persistState`
-    and `remoteBindings` instead. Because `vite dev` still runs on Node rather
+    (stores local binding state under `<path>/v3`), `remoteBindings`, and `worker`
+    (set `false` for static-only deploys; `10.0.1+` skips dev proxy when
+    `worker: false` and restarts it on `cloudflare.config.ts`/secret edits) instead. Because `vite dev` still runs on Node rather
     than `workerd` (`#17749`), set explicit binding `id`s so `vite dev` and
     `vite preview` share local state (`#17969`), and verify env/JSON vars in
     `vite preview` (`vite dev` can leak `.env`/shell vars or stringify JSON

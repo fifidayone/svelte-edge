@@ -1,4 +1,4 @@
-# Tooling & Testing Reference (`sv@1.10.0` / `svelte-check@4.8.0`)
+# Tooling & Testing Reference (`sv@1.10.0` / `svelte-check@4.8.1`)
 
 CLI workflows, type-checking gates, and Svelte 5 testing patterns. Prefer
 official `sv` workflows over ad-hoc setup.
@@ -13,10 +13,11 @@ batching changes; respect the repo's lockfile across `npm`, `pnpm`, `yarn`, `bun
   - Templates: `minimal`, `demo`, `library`, `addon`.
   - Types: `--types ts` | `--types jsdoc` | `--no-types`.
   - Generated `.gitignore` (`sv@1.9.0+`) ignores `.svelte-kit`, `.cloudflare`, and build outputs.
-  - **Template version lag:** `sv@1.9.0 create` may pin template versions (e.g.,
-    `svelte@5.57.x` / `@sveltejs/kit@3.2.x`) below `SKILL.md` security floors
-    and `adapter-cloudflare@10`'s `@sveltejs/kit >= 3.4.0` peer requirement -
-    upgrade `svelte`, `@sveltejs/kit`, and `vite` to safe floors right after scaffolding.
+  - **Template version lag:** `sv@1.10.0 create` still pins template versions (e.g.,
+    `svelte@5.57.x`, `@sveltejs/kit@3.2.x`, `svelte-check@4.7.8`) below `SKILL.md`
+    security floors and `adapter-cloudflare@10`'s `@sveltejs/kit >= 3.4.0` peer
+    requirement - upgrade `svelte`, `@sveltejs/kit`, and `svelte-check` (and verify
+    `vite >= 8.3.7`) to safe floors right after scaffolding.
 - **Official add-ons (`npx sv add`):** Never hand-write configs for tools covered
   by official add-ons:
   - *Styling & UI:* `tailwindcss` (Vite plugin v4; supports plugins like typography/forms), `storybook`, `mdsvex`, `paraglide` (i18n).
@@ -37,9 +38,9 @@ batching changes; respect the repo's lockfile across `npm`, `pnpm`, `yarn`, `bun
 - **Primary verification command:** Run `npx sv check` (or `npx svelte-check --tsconfig ./tsconfig.json --fail-on-warnings`
   after `npx svelte-kit sync` in Kit projects); if `src/service-worker/tsconfig.json`
   exists, also run `npx tsc --noEmit -p src/service-worker/tsconfig.json` (excluded from root `tsconfig.json`).
-- **Security floor:** Require `svelte-language-server@0.18.8+` (`0.19.0` current;
-  moves `svelte` to `peerDependencies`) and `svelte-check@4.7.9+` (`4.8.0` current;
-  patches three HIGH untrusted-workspace execution advisories + `{const}`/`{let}` AST).
+- **Security floor:** Require `svelte-language-server@0.18.8+` (`0.19.1` current;
+  moves `svelte` to `peerDependencies`) and `svelte-check@4.7.9+` (`4.8.1` current;
+  bundles the language server with three HIGH untrusted-workspace execution fixes + `{const}`/`{let}` AST).
 - **TypeScript 6 vs TypeScript 7 (`tsrs` / `7.1+`) compatibility:**
   - **Default (`typescript@^6.0.0`):** Pin `typescript@^6.0.0` (`typescript@7.0.x`,
     currently `latest` on npm, removed the JS compiler API and crashes

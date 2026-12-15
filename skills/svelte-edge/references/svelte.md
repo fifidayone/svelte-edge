@@ -1,4 +1,4 @@
-# Svelte 5 Reference (`svelte@5.61.0`)
+# Svelte 5 Reference (`svelte@5.61.1`)
 
 Pure Svelte 5 runtime, compiler, reactivity, template, async, and motion rules.
 Never mix legacy Svelte 3/4 syntax (`export let`, `$:`, `on:`, `<slot>`,
@@ -151,11 +151,11 @@ Never mix legacy Svelte 3/4 syntax (`export let`, `$:`, `on:`, `<slot>`,
     in-flight requests abort automatically. Use `$state.eager(value)` (`5.41+`)
     sparingly for immediate UI feedback before a pending `await` settles (e.g.,
     active nav link). Since `5.61.0+`, teardown functions can read the latest
-  values with `$state.eager(...)` as well.
+    values with `$state.eager(...)` as well.
   - **`fork()` (`5.42+`) & `hydratable()` (`5.44+`, security floor `5.55.7+`):**
-    Use `const f = fork(() => { state = next })` (`from 'svelte'`; `fork().commit()` inside
-  an `` throws `fork_timing` since `5.61.0+`) outside
-    effects to pre-evaluate upcoming async state transitions off-screen before
+    Use `const f = fork(() => { state = next })` (`from 'svelte'`; `fork().commit()`
+    inside an `$effect` or blocked flush context throws `fork_timing` since `5.61.0+`)
+    outside effects to pre-evaluate upcoming async state transitions off-screen before
     `f.commit()` or `f.discard()`. Use `hydratable(key, () => promise)` to
     serialize async SSR results safely into HTML without double-fetching on
     hydration.
